@@ -1,5 +1,7 @@
-# Stage 1: Install dependencies
-FROM node:18-alpine as dependencies
+FROM node:18-alpine
+
+# Install supervisord
+RUN apk add --no-cache supervisor
 
 WORKDIR /app
 
@@ -9,35 +11,17 @@ COPY frontend/package*.json ./
 # Install dependencies
 RUN npm install
 
-# Stage 2: Build the Angular app
-FROM node:18-alpine as builder
-
-WORKDIR /app
-
-# Copy package files and install dependencies
-COPY --from=dependencies /app/package*.json ./
-RUN npm install
-
 # Copy the rest of the application
 COPY frontend/ .
 
-# Build the app
-RUN npm run build -- --output-path=dist
+# Copy supervisord configuration
+COPY frontend/supervisord.conf /etc/supervisord.conf
 
-# Stage 3: Serve using Nginx
-FROM nginx:alpine
+# Change ownership of the app directory (node user already exists in base image)
+RUN chown -R node:node /app
 
-# Copy the built app from the builder stage
-COPY --from=builder /app/dist /usr/share/nginx/html
+# Expose port 4200
+EXPOSE 4200
 
-# Remove default nginx config
-RUN rm /etc/nginx/conf.d/default.conf
-
-# Copy our custom nginx config
-COPY nginx/nginx.conf /etc/nginx/conf.d/
-
-# Expose port 80
-EXPOSE 80
-
-# Start Nginx
-CMD ["nginx", "-g", "daemon off;"]
+# Start supervisord
+CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf"]

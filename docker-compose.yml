@@ -1,4 +1,3 @@
-version: '3.8'
 
 services:
   # Nginx Service
@@ -10,6 +9,18 @@ services:
       - "8000:80"
     depends_on:
       - go-backend
+      - angular-frontend
+    networks:
+      - todo-network
+    restart: unless-stopped
+
+  # Angular Frontend Service
+  angular-frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+    expose:
+      - "4200"
     networks:
       - todo-network
     restart: unless-stopped

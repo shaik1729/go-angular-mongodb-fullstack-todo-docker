@@ -1,18 +1,7 @@
-# Stage 1: Install dependencies
-FROM node:18-alpine as dependencies
-WORKDIR /app
-COPY frontend/package*.json ./
-RUN npm install
-
-# Stage 2: Build the Angular app
-FROM node:18-alpine as build
-WORKDIR /app
-COPY --from=dependencies /app/node_modules ./node_modules
-COPY frontend/ .
-RUN npm run build -- --output-path=dist
-
-# Stage 3: Serve using Nginx
 FROM nginx:alpine
+
+# Install supervisord
+RUN apk add --no-cache supervisor
 
 # Remove default Nginx configuration
 RUN rm -f /etc/nginx/conf.d/default.conf
@@ -24,14 +13,24 @@ RUN mkdir -p /etc/nginx/conf.d
 COPY nginx/nginx.conf /etc/nginx/nginx.conf
 COPY nginx/conf.d/ /etc/nginx/conf.d/
 
-# Copy the built app from the build stage
-COPY --from=build /app/dist /usr/share/nginx/html
-
-# Set proper permissions
-RUN chown -R nginx:nginx /usr/share/nginx/html
+# Create supervisord configuration for nginx
+RUN echo '[supervisord]' > /etc/supervisord.conf && \
+    echo 'nodaemon=true' >> /etc/supervisord.conf && \
+    echo 'logfile=/dev/null' >> /etc/supervisord.conf && \
+    echo 'logfile_maxbytes=0' >> /etc/supervisord.conf && \
+    echo 'pidfile=/var/run/supervisord.pid' >> /etc/supervisord.conf && \
+    echo '' >> /etc/supervisord.conf && \
+    echo '[program:nginx]' >> /etc/supervisord.conf && \
+    echo 'command=nginx -g "daemon off;"' >> /etc/supervisord.conf && \
+    echo 'autostart=true' >> /etc/supervisord.conf && \
+    echo 'autorestart=true' >> /etc/supervisord.conf && \
+    echo 'stderr_logfile=/dev/stderr' >> /etc/supervisord.conf && \
+    echo 'stderr_logfile_maxbytes=0' >> /etc/supervisord.conf && \
+    echo 'stdout_logfile=/dev/stdout' >> /etc/supervisord.conf && \
+    echo 'stdout_logfile_maxbytes=0' >> /etc/supervisord.conf
 
 # Expose port 80
 EXPOSE 80
 
-# Start Nginx
-CMD ["nginx", "-g", "daemon off;"]
+# Start supervisord
+CMD ["/usr/bin/supervisord", "-c", "/etc/supervisord.conf"]
